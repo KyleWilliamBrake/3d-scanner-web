@@ -1,0 +1,1133 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: white;
+  margin: 0;
+  overflow: hidden;
+  color: #202124;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+.AppShell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.Banner {
+  flex-shrink: 0;
+  background-color: white;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.SearchBar {
+  width: 100%;
+  max-width: 360px;
+  padding: 9px 12px;
+  font-size: 0.875rem;
+  border-radius: 7px;
+  border: 1px solid #dce1e8;
+  box-sizing: border-box;
+}
+
+.Banner a {
+  flex: 0;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  position: absolute;
+  left: 24px;
+  color: #1f2937;
+  text-decoration: none;
+}
+
+.Navbar {
+  flex-shrink: 0;
+  background-color: white;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 max(24px, calc((100% - 1260px) / 2));
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.Navbar a {
+  display: inline-block;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #526174;
+  text-decoration: none;
+}
+
+.Navbar a[aria-current="page"] {
+  color: #2563a6;
+  background-color: #eff6ff;
+  border-color: #dbeafe;
+}
+
+.Navbar ul {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 10px;
+}
+
+.CardsSection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 18px;
+}
+
+.CardsHeading {
+  width: 100%;
+  max-width: 1147px;
+  margin: 0 auto;
+  padding: 0;
+  box-sizing: border-box;
+  font-size: 2.25rem;
+  line-height: 1.2;
+  font-weight: 400;
+  text-align: left;
+}
+
+.PageMessage {
+  margin: 20px max(12px, calc((100% - 1044px) / 2));
+}
+
+.BluetoothScannerPage {
+  flex: 1;
+  width: calc(100% - 48px);
+  max-width: 1147px;
+  min-height: 0;
+  margin: 24px auto;
+}
+
+.BluetoothScannerHeader h1,
+.BluetoothScannerHeader p {
+  margin: 0;
+}
+
+.BluetoothScannerHeader h1 {
+  font-size: 2rem;
+  font-weight: 400;
+}
+
+.BluetoothScannerHeader p {
+  margin-top: 6px;
+  color: #667085;
+  font-size: 0.875rem;
+}
+
+.BluetoothScannerPanel {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid #dce1e8;
+  border-radius: 9px;
+  background-color: #f8f9fb;
+}
+
+.BluetoothConnectionStatus {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #344054;
+}
+
+.BluetoothConnectionStatus > span:first-child {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: 50%;
+  background-color: #98a2b3;
+}
+
+.BluetoothConnectionStatus--connected > span:first-child {
+  background-color: #12b76a;
+}
+
+.BluetoothConnectionStatus--connecting > span:first-child {
+  background-color: #f79009;
+}
+
+.BluetoothConnectionStatus--error > span:first-child,
+.BluetoothConnectionStatus--unsupported > span:first-child {
+  background-color: #f04438;
+}
+
+.BluetoothConnectedName,
+.BluetoothProtocolNotice,
+.BluetoothConnectionError {
+  margin: 0;
+}
+
+.BluetoothConnectedName {
+  color: #667085;
+  font-size: 0.875rem;
+}
+
+.BluetoothConnectionActions,
+.BluetoothDeviceRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.BluetoothConnectionActions button,
+.BluetoothDeviceRow button {
+  padding: 9px 13px;
+  border: 1px solid #2563a6;
+  border-radius: 6px;
+  background-color: #2563a6;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.BluetoothConnectionActions button:hover,
+.BluetoothDeviceRow button:hover {
+  background-color: #1d4f86;
+}
+
+.BluetoothConnectionActions button:disabled,
+.BluetoothDeviceRow button:disabled {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.BluetoothConnectionActions .BluetoothDisconnectButton {
+  border-color: #fecdca;
+  background-color: white;
+  color: #b42318;
+}
+
+.BluetoothDeviceRow .BluetoothForgetButton {
+  border-color: #fecdca;
+  background-color: white;
+  color: #b42318;
+}
+
+.BluetoothDeviceRow .BluetoothForgetButton:hover {
+  border-color: #fda29b;
+  background-color: #fff5f5;
+}
+
+.BluetoothDeviceRow .BluetoothForgetButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.BluetoothDeviceList {
+  display: grid;
+  gap: 8px;
+}
+
+.BluetoothDeviceRows {
+  display: grid;
+  gap: 8px;
+}
+
+.BluetoothDeviceList h2 {
+  margin: 0;
+  color: #344054;
+  font-size: 0.95rem;
+}
+
+.BluetoothDeviceRow {
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #dce1e8;
+  border-radius: 7px;
+  background-color: white;
+}
+
+.BluetoothDeviceInfo {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.BluetoothDeviceInfo strong {
+  overflow-wrap: anywhere;
+  color: #202124;
+  font-size: 0.875rem;
+}
+
+.BluetoothDeviceInfo span,
+.BluetoothEmptyDevices {
+  color: #667085;
+  font-size: 0.75rem;
+}
+
+.BluetoothEmptyDevices {
+  margin: 0;
+}
+
+.BluetoothDeviceConnected {
+  color: #027a48;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.BluetoothConnectionError {
+  color: #b42318;
+  font-size: 0.875rem;
+}
+
+.BluetoothProtocolNotice {
+  padding-top: 12px;
+  border-top: 1px solid #dce1e8;
+  color: #667085;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.CardsToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 1044px;
+  margin: 16px auto 0;
+  padding: 0 5px;
+  box-sizing: border-box;
+}
+
+.CardsToolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.CardsSort {
+  margin-left: auto;
+  color: #526174;
+  font-size: 0.875rem;
+}
+
+.CardsSort select {
+  padding: 7px 9px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #202124;
+  font: inherit;
+}
+
+.CardsToolbarActions {
+  display: flex;
+  gap: 10px;
+}
+
+.CardsToolbar button,
+.CardRestore {
+  padding: 8px 12px;
+  border: 1px solid rgb(220, 223, 230);
+  border-radius: 6px;
+  background-color: white;
+  cursor: pointer;
+}
+
+.CardsToolbar button:hover,
+.CardRestore:hover {
+  background-color: rgb(249, 249, 251);
+}
+
+.CardsToolbar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.CardsToolbar .CreateProjectButton {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+  font-weight: 600;
+}
+
+.CardsToolbar .CreateProjectButton:hover {
+  background-color: #1d4f86;
+}
+
+.ProjectCreateOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background-color: rgba(15, 23, 42, 0.48);
+}
+
+.ProjectCreateDialog {
+  display: grid;
+  gap: 10px;
+  width: min(440px, 100%);
+  padding: 22px;
+  border: 1px solid #dce1e8;
+  border-radius: 10px;
+  background-color: white;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.25);
+  box-sizing: border-box;
+}
+
+.ProjectCreateDialog h2 {
+  margin: 0 0 4px;
+  color: #202124;
+  font-size: 1.25rem;
+}
+
+.ProjectCreateDialog label {
+  color: #344054;
+  font-size: 0.8125rem;
+}
+
+.ProjectCreateDialog input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.ProjectCreateActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.ProjectCreateActions button {
+  padding: 8px 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.ProjectCreateActions button[type="submit"] {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+}
+
+.ProjectCreateError {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b42318;
+  font-size: 0.8125rem;
+}
+
+.CardsGrid {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  max-width: 1044px;
+  margin: 8px auto;
+  padding: 8px;
+  min-height: 0;
+  box-sizing: border-box;
+  background-color: #f8f9fb;
+}
+
+.Card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border: 1px solid #dce1e8;
+  background-color: white;
+  box-sizing: border-box;
+  height: 272px;
+  width: 100%;
+  text-align: center;
+  border-radius: 9px;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.1);
+}
+
+.CardOpen {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.CardPointPreview {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 44%, rgba(255, 255, 255, 0.9), transparent 68%),
+    linear-gradient(145deg, #f8fbff, #edf2f8);
+  pointer-events: none;
+}
+
+.PointCloudPreviewCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.CardActions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+}
+
+.CardMenuTrigger {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0 0 5px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #526174;
+  cursor: pointer;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.CardMenuTrigger:hover {
+  background-color: #f8f9fb;
+}
+
+.CardMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.CardMenu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #202124;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.CardMenu button:hover {
+  background-color: #f3f4f6;
+}
+
+.CardRestore {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+.Card--selected {
+  border-color: #2563eb;
+}
+
+.CardSelect {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+}
+
+.CardText {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  border-top: 1px solid #e5e7eb;
+  padding: 8px 10px 10px;
+  text-align: left;
+}
+
+.CardText h2 {
+  margin: 0 0 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.CardText p {
+  margin: 0;
+  color: #667085;
+  font-size: 0.6875rem;
+}
+
+.CardText .CardPointCount {
+  margin-top: 5px;
+  color: #2563a6;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.CardEditor {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.CardEditor input {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid #dce1e8;
+  border-radius: 4px;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.CardEditorActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.CardEditorActions button {
+  padding: 5px 8px;
+  border: 1px solid #dce1e8;
+  border-radius: 4px;
+  background-color: white;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ProjectWorkspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  width: calc(100% - 48px);
+  max-width: 1600px;
+  min-height: 0;
+  margin: 20px auto;
+}
+
+.ProjectWorkspaceHeader h1,
+.ProjectWorkspaceHeader p {
+  margin: 0;
+}
+
+.ProjectWorkspaceHeader h1 {
+  font-size: 1.75rem;
+}
+
+.ProjectWorkspaceHeader p,
+.CoordinateHint {
+  color: #667085;
+  font-size: 0.875rem;
+}
+
+.ScannerSimulation {
+  padding: 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 9px;
+  background-color: #f8f9fb;
+}
+
+.ScannerControlButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ScannerButton {
+  min-height: 42px;
+  padding: 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.ScannerButton--primary {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+}
+
+.ScannerButton--primary:hover {
+  background-color: #1d4f86;
+}
+
+.ScannerButton--secondary {
+  background-color: white;
+  color: #344054;
+}
+
+.ScannerButton--secondary:hover {
+  background-color: #f3f6fa;
+}
+
+.ScannerButton--danger {
+  border-color: #fecdca;
+  background-color: #fff5f5;
+  color: #b42318;
+}
+
+.ScannerButton--danger:hover {
+  border-color: #fda29b;
+  background-color: #fee4e2;
+}
+
+.ScannerConnectionPrompt {
+  margin: 0;
+  color: #667085;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.ScannerConnectionPrompt a {
+  color: #2563a6;
+  font-weight: 600;
+}
+
+.ScannerButton:disabled,
+.CoordinateAdd:disabled,
+.CoordinateInput:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ProjectWorkspaceContent {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.ProjectWorkspaceSidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.WorkspaceTabs {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid #dce1e8;
+}
+
+.WorkspaceTabs button {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background-color: white;
+  color: #667085;
+  cursor: pointer;
+  font: inherit;
+}
+
+.WorkspaceTabs button[aria-selected="true"] {
+  border-bottom-color: #2563a6;
+  color: #2563a6;
+  font-weight: 600;
+}
+
+.WorkspaceTabPanel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.CoordinateEditor,
+.CoordinateViewer {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dce1e8;
+  border-radius: 9px;
+  background-color: white;
+}
+
+.CoordinateEditor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.CoordinateEditor h2,
+.CoordinateViewer h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.CoordinateHint {
+  margin: 0 0 12px;
+}
+
+.CoordinateInput {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+  padding: 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font-family: Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.CoordinateAdd {
+  align-self: flex-start;
+  margin-top: 10px;
+  padding: 7px 9px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font: inherit;
+}
+
+.CoordinateAdd:hover {
+  background-color: #f8f9fb;
+}
+
+.CoordinateViewerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.CoordinateViewerHeader h2 {
+  margin: 0;
+}
+
+.StlExportTrigger,
+.StlExportPanelActions button {
+  padding: 8px 11px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font: inherit;
+}
+
+.StlExportTrigger:hover,
+.StlExportPanelActions button:hover {
+  background-color: #f8f9fb;
+}
+
+.StlExportTrigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.StlExportTrigger {
+  min-width: 108px;
+  min-height: 42px;
+  padding: 12px;
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+  font-weight: 600;
+  text-align: center;
+}
+
+.StlExportTrigger:hover {
+  background-color: #1d4f86;
+}
+
+.StlExportTrigger:disabled {
+  border-color: #98a2b3;
+  background-color: #98a2b3;
+  color: white;
+}
+
+.StlExportOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background-color: rgba(15, 23, 42, 0.48);
+}
+
+.StlExportDialog {
+  display: grid;
+  gap: 12px;
+  width: min(440px, 100%);
+  padding: 22px;
+  border: 1px solid #dce1e8;
+  border-radius: 10px;
+  background-color: white;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.25);
+  color: #344054;
+  font-size: 0.875rem;
+}
+
+.StlExportDialog h2,
+.StlExportDialog p {
+  margin: 0;
+}
+
+.StlExportDialog h2 {
+  color: #202124;
+  font-size: 1.125rem;
+}
+
+.StlExportDialog input {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.StlExportDialog p {
+  color: #667085;
+  line-height: 1.45;
+}
+
+.StlExportDialogActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.StlExportDialogActions button {
+  padding: 8px 12px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font: inherit;
+}
+
+.StlExportDialogActions button[type="submit"] {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+}
+
+.CoordinateError {
+  color: #b42318;
+  font-size: 0.875rem;
+}
+
+.CoordinateViewer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ScanProgressPanel {
+  flex-shrink: 0;
+  padding: 14px 16px;
+  border: 1px solid #dce1e8;
+  border-radius: 9px;
+  background-color: white;
+}
+
+.ScanProgressHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ScanProgressHeading h2,
+.ScanProgressHeading strong,
+.ScanProgressAngle {
+  margin: 0;
+}
+
+.ScanProgressHeading h2 {
+  font-size: 1rem;
+}
+
+.ScanProgressHeading strong {
+  color: #2563a6;
+  font-size: 1rem;
+}
+
+.ScanProgressTrack {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: #e8edf3;
+}
+
+.ScanProgressTrack span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: #3182ce;
+  transition: width 180ms ease-out;
+}
+
+.ScanProgressAngle {
+  margin-top: 6px;
+  color: #667085;
+  font-size: 0.8125rem;
+}
+
+.ScanMetrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.ScanMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ScanMetric strong {
+  overflow-wrap: anywhere;
+  color: #202124;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.ScanMetric span {
+  color: #667085;
+  font-size: 0.75rem;
+}
+
+.CoordinatePlot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #dce1e8;
+  border-radius: 7px;
+  background-color: #f8f9fb;
+}
+
+.CoordinatePlot canvas {
+  display: block;
+}
+
+.CoordinatePlotEmpty,
+.CoordinatePlotError {
+  position: absolute;
+  inset: 50% 12px auto;
+  margin: 0;
+  color: #667085;
+  font-size: 0.875rem;
+  text-align: center;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.CoordinatePlotError {
+  color: #b42318;
+}
+
+@media (max-width: 700px) {
+  .CardsHeading,
+  .CardsGrid {
+    width: calc(100% - 32px);
+  }
+
+  .CardsHeading {
+    font-size: 1.8rem;
+  }
+
+  .CardsGrid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+
+  .ProjectWorkspace {
+    width: calc(100% - 32px);
+  }
+
+  .ProjectWorkspaceContent {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .ProjectWorkspaceSidebar {
+    min-height: 480px;
+  }
+
+  .CoordinateViewer {
+    min-height: 360px;
+  }
+
+  .CoordinatePlot {
+    min-height: 300px;
+  }
+}

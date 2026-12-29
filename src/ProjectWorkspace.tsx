@@ -1,0 +1,779 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import type { CardItem } from './cardData'
+import CoordinatePlot3D from './CoordinatePlot3D'
+import { parseCoordinates, type CylindricalPoint } from './coordinateUtils'
+import { createPrintableStl } from './stlExport'
+import { useBluetoothConnection } from './BluetoothConnectionContext'
+
+type ProjectWorkspaceProps = {
+  project: CardItem;
+};
+
+type CoordinateState = {
+  text: string;
+  points: CylindricalPoint[];
+  error: string | null;
+};
+
+type LegacyCoordinateEntry = {
+  id: string;
+  radius: string;
+  theta: string;
+  z: string;
+};
+
+type ScanStatus = 'idle' | 'scanning' | 'paused' | 'stopped' | 'completed' | 'error';
+type WorkspaceTab = 'scan' | 'coordinates';
+
+function formatDuration(milliseconds: number | null, roundUp = false): string {
+  if (milliseconds === null || !Number.isFinite(milliseconds)) {
+    return '--:--';
+  }
+
+  const totalSeconds = Math.max(0, roundUp
+    ? Math.ceil(milliseconds / 1000)
+    : Math.floor(milliseconds / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
+function isLegacyCoordinateEntry(value: unknown): value is LegacyCoordinateEntry {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  return (
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'radius' in value &&
+    typeof value.radius === 'string' &&
+    'theta' in value &&
+    typeof value.theta === 'string' &&
+    'z' in value &&
+    typeof value.z === 'string'
+  );
+}
+
+function loadCoordinates(projectId: string): CoordinateState {
+  const textStorageKey = `scanner-project-coordinate-text-${projectId}`;
+  const legacyStorageKey = `scanner-project-coordinates-${projectId}`;
+
+  try {
+    const savedText = localStorage.getItem(textStorageKey);
+    if (savedText !== null) {
+      const parsed = parseCoordinates(savedText);
+      return { text: savedText, points: parsed.points, error: parsed.error };
+    }
+
+    const savedEntries = localStorage.getItem(legacyStorageKey);
+    if (savedEntries === null) {
+      return { text: '', points: [], error: null };
+    }
+
+    const parsedEntries: unknown = JSON.parse(savedEntries);
+    if (!Array.isArray(parsedEntries) || !parsedEntries.every(isLegacyCoordinateEntry)) {
+      throw new Error('Saved coordinates have an invalid format.');
+    }
+
+    const text = parsedEntries
+      .map(({ radius, theta, z }) => `${radius}, ${theta}, ${z}`)
+      .join('\n');
+    const parsed = parseCoordinates(text);
+    return { text, points: parsed.points, error: parsed.error };
+  } catch (error) {
+    console.error(`Could not load coordinates for project ${projectId}.`, error);
+    return { text: '', points: [], error: 'Saved coordinates could not be loaded.' };
+  }
+}
+
+export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
+  const storageKey = `scanner-project-coordinate-text-${project.id}`;
+  const {
+    connectionState,
+    deviceName,
+    startPointStream,
+    pausePointStream,
+    resumePointStream,
+    stopPointStream,
+  } = useBluetoothConnection();
+  const [coordinateState, setCoordinateState] = useState(() => loadCoordinates(project.id));
+  const coordinateStateRef = useRef(coordinateState);
+  const [scanStatus, setScanStatus] = useState<ScanStatus>('idle');
+  const [scanCommandPending, setScanCommandPending] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [generatedPointCount, setGeneratedPointCount] = useState(0);
+  const generatedPointCountRef = useRef(0);
+  const pendingPointsRef = useRef<CylindricalPoint[]>([]);
+  const maxScannedAngleRef = useRef(0);
+  const firstObservedAngleRef = useRef<number | null>(null);
+  const lastObservedAngleRef = useRef<number | null>(null);
+  const lastObservedAngleStepRef = useRef<number | null>(null);
+  const scanCompletionTimeoutRef = useRef<number | null>(null);
+  const scanCompletedRef = useRef(false);
+  const completeScanRef = useRef<() => void>(() => {});
+  const [maxScannedAngle, setMaxScannedAngle] = useState(0);
+  const [elapsedScanMs, setElapsedScanMs] = useState(0);
+  const elapsedScanMsRef = useRef(0);
+  const activeScanStartedAtRef = useRef<number | null>(null);
+  const lastStorageWriteAtRef = useRef(0);
+  const [stlScale, setStlScale] = useState('1');
+  const [stlError, setStlError] = useState<string | null>(null);
+  const [isStlScaleOpen, setIsStlScaleOpen] = useState(false);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<WorkspaceTab>('scan');
+  const scanTabRef = useRef<HTMLButtonElement>(null);
+  const coordinatesTabRef = useRef<HTMLButtonElement>(null);
+  const stlExportTriggerRef = useRef<HTMLButtonElement>(null);
+  const stlScaleInputRef = useRef<HTMLInputElement>(null);
+  const stlDialogCancelRef = useRef<HTMLButtonElement>(null);
+
+  function handleWorkspaceTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    let nextTab: WorkspaceTab | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'End') {
+      nextTab = 'coordinates';
+    } else if (event.key === 'ArrowLeft' || event.key === 'Home') {
+      nextTab = 'scan';
+    }
+
+    if (nextTab) {
+      event.preventDefault();
+      setActiveWorkspaceTab(nextTab);
+      (nextTab === 'scan' ? scanTabRef : coordinatesTabRef).current?.focus();
+    }
+  }
+
+  function getCurrentElapsedScanMs() {
+    const activeStartedAt = activeScanStartedAtRef.current;
+    return elapsedScanMsRef.current +
+      (activeStartedAt === null ? 0 : Date.now() - activeStartedAt);
+  }
+
+  function captureElapsedScanTime() {
+    const elapsed = getCurrentElapsedScanMs();
+    elapsedScanMsRef.current = elapsed;
+    activeScanStartedAtRef.current = null;
+    setElapsedScanMs(elapsed);
+  }
+
+  function closeStlScaleDialog() {
+    setIsStlScaleOpen(false);
+    stlExportTriggerRef.current?.focus();
+  }
+
+  function handleStlDialogKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeStlScaleDialog();
+      return;
+    }
+
+    if (
+      event.key === 'Tab' &&
+      event.shiftKey &&
+      document.activeElement === stlScaleInputRef.current
+    ) {
+      event.preventDefault();
+      stlDialogCancelRef.current?.focus();
+    } else if (
+      event.key === 'Tab' &&
+      !event.shiftKey &&
+      document.activeElement === stlDialogCancelRef.current
+    ) {
+      event.preventDefault();
+      stlScaleInputRef.current?.focus();
+    }
+  }
+
+  function updateCoordinateState(updatedState: CoordinateState) {
+    coordinateStateRef.current = updatedState;
+    setCoordinateState(updatedState);
+  }
+
+  function applyCoordinates() {
+    const currentState = coordinateStateRef.current;
+    const parsed = parseCoordinates(currentState.text);
+    if (parsed.error) {
+      updateCoordinateState({ ...currentState, error: parsed.error });
+      return;
+    }
+
+    try {
+      localStorage.setItem(storageKey, currentState.text);
+      updateCoordinateState({ text: currentState.text, points: parsed.points, error: null });
+    } catch (error) {
+      console.error(`Could not save coordinates for project ${project.id}.`, error);
+      updateCoordinateState({
+        ...currentState,
+        error: 'Coordinates could not be saved.',
+      });
+    }
+  }
+
+  const flushIncomingPoints = useCallback((persist = false) => {
+    const batch = pendingPointsRef.current.splice(0);
+    if (batch.length > 0) {
+      const currentState = coordinateStateRef.current;
+      const lines = batch.map(({ radius, thetaDegrees, z }) =>
+        `${radius}, ${thetaDegrees}, ${z}`
+      );
+      const existingText = currentState.text.trimEnd();
+      const updatedState: CoordinateState = {
+        text: `${existingText}${existingText ? '\n' : ''}${lines.join('\n')}`,
+        points: [...currentState.points, ...batch],
+        error: null,
+      };
+      coordinateStateRef.current = updatedState;
+      setCoordinateState(updatedState);
+
+      const updatedCount = generatedPointCountRef.current + batch.length;
+      generatedPointCountRef.current = updatedCount;
+      setGeneratedPointCount(updatedCount);
+
+      let updatedMaxAngle = maxScannedAngleRef.current;
+      let firstObservedAngle = firstObservedAngleRef.current;
+      let lastObservedAngle = lastObservedAngleRef.current;
+      let lastObservedAngleStep = lastObservedAngleStepRef.current;
+      for (const point of batch) {
+        const angle = ((point.thetaDegrees % 360) + 360) % 360;
+        firstObservedAngle ??= angle;
+        if (lastObservedAngle !== null) {
+          const angleStep = angle >= lastObservedAngle
+            ? angle - lastObservedAngle
+            : angle + 360 - lastObservedAngle;
+          if (angleStep > 0.01 && angleStep <= 45) {
+            lastObservedAngleStep = angleStep;
+          }
+        }
+        lastObservedAngle = angle;
+        updatedMaxAngle = Math.max(updatedMaxAngle, angle);
+      }
+
+      firstObservedAngleRef.current = firstObservedAngle;
+      lastObservedAngleRef.current = lastObservedAngle;
+      lastObservedAngleStepRef.current = lastObservedAngleStep;
+      maxScannedAngleRef.current = updatedMaxAngle;
+      setMaxScannedAngle(updatedMaxAngle);
+
+      const inferredFullTurn =
+        firstObservedAngle !== null &&
+        firstObservedAngle <= 0.5 &&
+        lastObservedAngleStep !== null &&
+        updatedMaxAngle + lastObservedAngleStep >= 360;
+      if (inferredFullTurn && !scanCompletedRef.current) {
+        if (scanCompletionTimeoutRef.current !== null) {
+          window.clearTimeout(scanCompletionTimeoutRef.current);
+        }
+        scanCompletionTimeoutRef.current = window.setTimeout(() => {
+          scanCompletionTimeoutRef.current = null;
+          completeScanRef.current();
+        }, 1500);
+      }
+    }
+
+    const shouldPersist = persist || Date.now() - lastStorageWriteAtRef.current >= 1000;
+    if (shouldPersist) {
+      try {
+        localStorage.setItem(storageKey, coordinateStateRef.current.text);
+        lastStorageWriteAtRef.current = Date.now();
+      } catch (error) {
+        console.error(`Could not save Bluetooth scan points for project ${project.id}.`, error);
+        const failedState = {
+          ...coordinateStateRef.current,
+          error: 'Scan points could not be saved.',
+        };
+        coordinateStateRef.current = failedState;
+        setCoordinateState(failedState);
+        setScanError('Scan points could not be saved to this browser.');
+      }
+    }
+    setElapsedScanMs(getCurrentElapsedScanMs());
+  }, [project.id, storageKey]);
+
+  function completeScan() {
+    if (scanCompletedRef.current) {
+      return;
+    }
+
+    scanCompletedRef.current = true;
+    maxScannedAngleRef.current = 360;
+    setMaxScannedAngle(360);
+    captureElapsedScanTime();
+    setScanStatus('completed');
+    setScanCommandPending(true);
+
+    void stopPointStream()
+      .then(() => flushIncomingPoints(true))
+      .catch((error: unknown) => {
+        console.error(`Could not finish the ESP32 scan for project ${project.id}.`, error);
+        setScanError(error instanceof Error ? error.message : 'The ESP32 scan could not be completed.');
+      })
+      .finally(() => setScanCommandPending(false));
+  }
+  useEffect(() => {
+    completeScanRef.current = completeScan;
+  });
+
+  async function startScan() {
+    if (connectionState !== 'connected') {
+      setScanError('Connect to the ESP32 from the Bluetooth Scanner page before starting a scan.');
+      return;
+    }
+
+    setScanCommandPending(true);
+    setScanError(null);
+    const clearedState: CoordinateState = { text: '', points: [], error: null };
+    try {
+      localStorage.setItem(storageKey, '');
+      lastStorageWriteAtRef.current = Date.now();
+    } catch (error) {
+      console.error(`Could not clear previous coordinates for project ${project.id}.`, error);
+      setScanError('Previous points could not be cleared from storage.');
+      setScanCommandPending(false);
+      return;
+    }
+
+    updateCoordinateState(clearedState);
+    pendingPointsRef.current = [];
+    generatedPointCountRef.current = 0;
+    setGeneratedPointCount(0);
+    maxScannedAngleRef.current = 0;
+    firstObservedAngleRef.current = null;
+    lastObservedAngleRef.current = null;
+    lastObservedAngleStepRef.current = null;
+    scanCompletedRef.current = false;
+    if (scanCompletionTimeoutRef.current !== null) {
+      window.clearTimeout(scanCompletionTimeoutRef.current);
+      scanCompletionTimeoutRef.current = null;
+    }
+    setMaxScannedAngle(0);
+    elapsedScanMsRef.current = 0;
+    setElapsedScanMs(0);
+    try {
+      await startPointStream(
+        (points) => {
+          if (!scanCompletedRef.current) {
+            pendingPointsRef.current.push(...points);
+          }
+        },
+        (message) => setScanError(message),
+        () => {
+          if (scanCompletionTimeoutRef.current !== null) {
+            window.clearTimeout(scanCompletionTimeoutRef.current);
+            scanCompletionTimeoutRef.current = null;
+          }
+          flushIncomingPoints(true);
+          captureElapsedScanTime();
+          setScanStatus('error');
+          setScanError('The Bluetooth connection was lost during the scan.');
+        }
+      );
+      activeScanStartedAtRef.current = Date.now();
+      setScanStatus('scanning');
+    } catch (error) {
+      console.error(`Could not start the ESP32 scan for project ${project.id}.`, error);
+      setScanStatus('error');
+      setScanError(error instanceof Error ? error.message : 'The ESP32 scan could not be started.');
+    } finally {
+      setScanCommandPending(false);
+    }
+  }
+
+  async function stopScan() {
+    if (scanCompletionTimeoutRef.current !== null) {
+      window.clearTimeout(scanCompletionTimeoutRef.current);
+      scanCompletionTimeoutRef.current = null;
+    }
+    scanCompletedRef.current = true;
+    setScanCommandPending(true);
+    try {
+      await stopPointStream();
+    } catch (error) {
+      console.error(`Could not send the stop command for project ${project.id}.`, error);
+      setScanError(error instanceof Error ? error.message : 'The ESP32 scan could not be stopped.');
+    }
+    flushIncomingPoints(true);
+    const clearedState: CoordinateState = { text: '', points: [], error: null };
+    try {
+      localStorage.setItem(storageKey, '');
+      lastStorageWriteAtRef.current = Date.now();
+    } catch (error) {
+      console.error(`Could not clear coordinates for project ${project.id}.`, error);
+      updateCoordinateState({ ...clearedState, error: 'Coordinates could not be cleared.' });
+      setScanError('Points were cleared from the view but could not be removed from storage.');
+    }
+    updateCoordinateState(clearedState);
+    pendingPointsRef.current = [];
+    generatedPointCountRef.current = 0;
+    setGeneratedPointCount(0);
+    maxScannedAngleRef.current = 0;
+    setMaxScannedAngle(0);
+    elapsedScanMsRef.current = 0;
+    setElapsedScanMs(0);
+    activeScanStartedAtRef.current = null;
+    setScanStatus('stopped');
+    setScanCommandPending(false);
+  }
+
+  async function togglePause() {
+    setScanCommandPending(true);
+    try {
+      if (scanStatus === 'scanning') {
+        if (scanCompletionTimeoutRef.current !== null) {
+          window.clearTimeout(scanCompletionTimeoutRef.current);
+          scanCompletionTimeoutRef.current = null;
+        }
+        await pausePointStream();
+        flushIncomingPoints(true);
+        captureElapsedScanTime();
+        setScanStatus('paused');
+      } else if (scanStatus === 'paused') {
+        await resumePointStream();
+        activeScanStartedAtRef.current = Date.now();
+        setScanStatus('scanning');
+      }
+    } catch (error) {
+      console.error(`Could not change ESP32 scan state for project ${project.id}.`, error);
+      setScanStatus('error');
+      setScanError(error instanceof Error ? error.message : 'The scanner state could not be changed.');
+    } finally {
+      setScanCommandPending(false);
+    }
+  }
+
+  function clearCoordinates() {
+    void stopScan();
+  }
+
+  function exportStl() {
+    try {
+      const blob = createPrintableStl(coordinateState.points, Number(stlScale));
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const safeProjectTitle = project.title.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '');
+      link.href = objectUrl;
+      link.download = `${safeProjectTitle || 'project'}.stl`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setStlError(null);
+      closeStlScaleDialog();
+    } catch (error) {
+      console.error(`Could not export an STL for project ${project.id}.`, error);
+      setStlError(error instanceof Error ? error.message : 'The STL file could not be created.');
+    }
+  }
+
+  useEffect(() => {
+    if (scanStatus !== 'scanning') {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      flushIncomingPoints();
+    }, 100);
+
+    return () => window.clearInterval(intervalId);
+  }, [flushIncomingPoints, scanStatus]);
+
+  useEffect(() => () => {
+    if (scanCompletionTimeoutRef.current !== null) {
+      window.clearTimeout(scanCompletionTimeoutRef.current);
+      scanCompletionTimeoutRef.current = null;
+    }
+    const remainingPoints = pendingPointsRef.current.splice(0);
+    if (remainingPoints.length > 0) {
+      const currentState = coordinateStateRef.current;
+      const existingText = currentState.text.trimEnd();
+      const lines = remainingPoints.map(({ radius, thetaDegrees, z }) =>
+        `${radius}, ${thetaDegrees}, ${z}`
+      );
+      const updatedState = {
+        text: `${existingText}${existingText ? '\n' : ''}${lines.join('\n')}`,
+        points: [...currentState.points, ...remainingPoints],
+        error: null,
+      };
+      coordinateStateRef.current = updatedState;
+      try {
+        localStorage.setItem(storageKey, updatedState.text);
+      } catch (error) {
+        console.error(`Could not save final scan points for project ${project.id}.`, error);
+      }
+    }
+    void stopPointStream().catch((error: unknown) => {
+      console.error(`Could not stop the ESP32 scan for project ${project.id}.`, error);
+    });
+  }, [project.id, storageKey, stopPointStream]);
+
+  const scanProgress = Math.min(100, (maxScannedAngle / 360) * 100);
+  const scannedDegrees = Math.round(maxScannedAngle);
+  const currentElapsedMs = elapsedScanMs;
+  const estimatedRemainingMs = scanProgress === 0 || currentElapsedMs === 0
+    ? null
+    : (currentElapsedMs / scanProgress) * (100 - scanProgress);
+  const pointsPerSecond = currentElapsedMs > 0
+    ? generatedPointCount / (currentElapsedMs / 1000)
+    : 0;
+  const scanStatusLabel = scanStatus === 'idle'
+    ? connectionState === 'connected' ? `Connected: ${deviceName}` : 'Connect scanner first'
+    : scanStatus === 'scanning'
+      ? 'Scanning...'
+      : scanStatus === 'completed'
+        ? 'Scan complete'
+      : scanStatus === 'error'
+        ? 'Scan error'
+        : `Scan ${scanStatus}`;
+
+  return (
+    <section className="ProjectWorkspace">
+      <header className="ProjectWorkspaceHeader">
+        <h1>{project.title}</h1>
+        <p>{project.description}</p>
+      </header>
+      <div className="ProjectWorkspaceContent">
+        <aside className="ProjectWorkspaceSidebar">
+          <div
+            className="WorkspaceTabs"
+            role="tablist"
+            aria-label="Workspace tools"
+            onKeyDown={handleWorkspaceTabKeyDown}
+          >
+            <button
+              ref={scanTabRef}
+              id="ScanTab"
+              type="button"
+              role="tab"
+              aria-selected={activeWorkspaceTab === 'scan'}
+              aria-controls="ScanTabPanel"
+              tabIndex={activeWorkspaceTab === 'scan' ? 0 : -1}
+              onClick={() => setActiveWorkspaceTab('scan')}
+            >
+              Scan
+            </button>
+            <button
+              ref={coordinatesTabRef}
+              id="CoordinatesTab"
+              type="button"
+              role="tab"
+              aria-selected={activeWorkspaceTab === 'coordinates'}
+              aria-controls="CoordinatesTabPanel"
+              tabIndex={activeWorkspaceTab === 'coordinates' ? 0 : -1}
+              onClick={() => setActiveWorkspaceTab('coordinates')}
+            >
+              Coordinates
+            </button>
+          </div>
+          {activeWorkspaceTab === 'scan' ? (
+            <div
+              className="WorkspaceTabPanel"
+              id="ScanTabPanel"
+              role="tabpanel"
+              aria-labelledby="ScanTab"
+            >
+              <section className="ScannerSimulation" aria-label="Scanner simulation controls">
+                <div className="ScannerControlButtons">
+                  <button
+                    className={
+                      scanStatus === 'scanning' || scanStatus === 'paused'
+                        ? 'ScannerButton ScannerButton--danger'
+                        : 'ScannerButton ScannerButton--primary'
+                    }
+                    type="button"
+                    disabled={scanCommandPending || (
+                      connectionState !== 'connected' &&
+                      scanStatus !== 'scanning' &&
+                      scanStatus !== 'paused'
+                    )}
+                    onClick={() => {
+                      if (scanStatus === 'scanning' || scanStatus === 'paused') {
+                        void stopScan();
+                      } else {
+                        void startScan();
+                      }
+                    }}
+                  >
+                    {scanStatus === 'scanning' || scanStatus === 'paused' ? 'Stop' : 'Start'}
+                  </button>
+                  <button
+                    className="ScannerButton ScannerButton--secondary"
+                    type="button"
+                    disabled={
+                      scanCommandPending ||
+                      (scanStatus !== 'scanning' && scanStatus !== 'paused')
+                    }
+                    onClick={() => void togglePause()}
+                  >
+                    {scanStatus === 'paused' ? 'Resume' : 'Pause'}
+                  </button>
+                  <button
+                    className="ScannerButton ScannerButton--danger"
+                    type="button"
+                    disabled={scanCommandPending}
+                    onClick={() => void clearCoordinates()}
+                  >
+                    Clear
+                  </button>
+                </div>
+                {scanError && <p className="CoordinateError" role="alert">{scanError}</p>}
+                {connectionState !== 'connected' && (
+                  <p className="ScannerConnectionPrompt">
+                    Connect the ESP32 first from the <a href="/scanner">Bluetooth Scanner</a> page.
+                  </p>
+                )}
+              </section>
+              <section className="ScanProgressPanel" aria-label="Scan progress">
+                <div className="ScanProgressHeading">
+                  <h2>{scanStatusLabel}</h2>
+                  <strong>{Math.round(scanProgress)}%</strong>
+                </div>
+                <div
+                  className="ScanProgressTrack"
+                  role="progressbar"
+                  aria-label="Scan progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(scanProgress)}
+                  aria-valuetext={`${scannedDegrees} degrees scanned`}
+                >
+                  <span style={{ width: `${scanProgress}%` }} />
+                </div>
+                <p className="ScanProgressAngle">{scannedDegrees}° / 360°</p>
+                <div className="ScanMetrics">
+                  <div className="ScanMetric">
+                    <strong>{coordinateState.points.length.toLocaleString()}</strong>
+                    <span>Points rendered</span>
+                  </div>
+                  <div className="ScanMetric">
+                    <strong>{formatDuration(currentElapsedMs)}</strong>
+                    <span>Elapsed time</span>
+                  </div>
+                  <div className="ScanMetric">
+                    <strong>{Math.round(pointsPerSecond).toLocaleString()}</strong>
+                    <span>Points per second</span>
+                  </div>
+                  <div className="ScanMetric">
+                    <strong>{formatDuration(estimatedRemainingMs, true)}</strong>
+                    <span>Time remaining</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          ) : (
+            <section
+              className="CoordinateEditor WorkspaceTabPanel"
+              id="CoordinatesTabPanel"
+              role="tabpanel"
+              aria-labelledby="CoordinatesTab"
+            >
+              <h2>Cylindrical coordinates</h2>
+              <p className="CoordinateHint">
+                Paste one point per line as r, theta, z. Theta uses degrees; r must be zero or greater.
+              </p>
+              <textarea
+                className="CoordinateInput"
+                aria-label="Cylindrical coordinate points"
+                spellCheck={false}
+                placeholder={'r, theta, z\n1, 0, 0\n2, 90, 1'}
+                value={coordinateState.text}
+                disabled={scanStatus === 'scanning' || scanStatus === 'paused'}
+                onChange={(event) =>
+                  updateCoordinateState({
+                    ...coordinateStateRef.current,
+                    text: event.target.value,
+                    error: null,
+                  })
+                }
+              />
+              <button
+                className="CoordinateAdd"
+                type="button"
+                disabled={scanStatus === 'scanning' || scanStatus === 'paused'}
+                onClick={applyCoordinates}
+              >
+                Plot coordinates
+              </button>
+              {coordinateState.error && (
+                <p className="CoordinateError" role="alert">{coordinateState.error}</p>
+              )}
+            </section>
+          )}
+        </aside>
+        <section className="CoordinateViewer">
+          <div className="CoordinateViewerHeader">
+            <h2>3D view ({coordinateState.points.length.toLocaleString()} points)</h2>
+            <button
+              ref={stlExportTriggerRef}
+              className="StlExportTrigger"
+              type="button"
+              disabled={
+                coordinateState.points.length === 0 ||
+                scanStatus === 'scanning' ||
+                scanStatus === 'paused'
+              }
+              onClick={() => {
+                setStlError(null);
+                setIsStlScaleOpen(true);
+              }}
+            >
+              Export STL
+            </button>
+          </div>
+          {isStlScaleOpen && (
+            <div
+              className="StlExportOverlay"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  closeStlScaleDialog();
+                }
+              }}
+            >
+              <form
+                className="StlExportDialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="StlExportTitle"
+                aria-describedby="StlScaleHelp"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  exportStl();
+                }}
+                onKeyDown={handleStlDialogKeyDown}
+              >
+                <h2 id="StlExportTitle">Export STL</h2>
+                <label htmlFor="StlScale">Scale (millimeters per coordinate unit)</label>
+                <input
+                  ref={stlScaleInputRef}
+                  id="StlScale"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  value={stlScale}
+                  autoFocus
+                  onChange={(event) => {
+                    setStlScale(event.target.value);
+                    setStlError(null);
+                  }}
+                />
+                <p id="StlScaleHelp">
+                  Scale is applied to the STL dimensions. The export is a closed solid.
+                </p>
+                {stlError && <p className="CoordinateError" role="alert">{stlError}</p>}
+                <div className="StlExportDialogActions">
+                  <button type="submit">Export STL</button>
+                  <button
+                    ref={stlDialogCancelRef}
+                    type="button"
+                    onClick={closeStlScaleDialog}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+          <CoordinatePlot3D points={coordinateState.points} />
+        </section>
+      </div>
+    </section>
+  );
+}
