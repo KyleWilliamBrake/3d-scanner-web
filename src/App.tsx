@@ -191,7 +191,7 @@ function AppContent() {
       />
       {page !== 'workspace' && (
         <>
-          <Navbar />
+          <Navbar activePath={path} />
         </>
       )}
       {page === 'scanner' ? (
