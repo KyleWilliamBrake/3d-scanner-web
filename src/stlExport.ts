@@ -34,7 +34,7 @@ function interpolateRadius(points: CylindricalPoint[], targetZ: number): number 
   return lower.radius + (upper.radius - lower.radius) * position;
 }
 
-function createClosedGeometry(points: CylindricalPoint[], scale: number): THREE.BufferGeometry {
+export function createPrintableGeometry(points: CylindricalPoint[], scale: number): THREE.BufferGeometry {
   if (!Number.isFinite(scale) || scale <= 0) {
     throw new Error('Scale must be a positive number of millimeters per coordinate unit.');
   }
@@ -144,7 +144,7 @@ function createClosedGeometry(points: CylindricalPoint[], scale: number): THREE.
 }
 
 export function createPrintableStl(points: CylindricalPoint[], scale: number): Blob {
-  const geometry = createClosedGeometry(points, scale);
+  const geometry = createPrintableGeometry(points, scale);
   const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
   mesh.updateMatrixWorld(true);
 

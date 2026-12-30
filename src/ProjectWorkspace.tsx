@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import * as THREE from 'three'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js'
+import { PLYExporter } from 'three/addons/exporters/PLYExporter.js'
 import type { CardItem } from './cardData'
 import CoordinatePlot3D from './CoordinatePlot3D'
 import { parseCoordinates, type CylindricalPoint } from './coordinateUtils'
-import { createPrintableStl } from './stlExport'
+import { createPrintableGeometry, createPrintableStl } from './stlExport'
 import { useBluetoothConnection } from './BluetoothConnectionContext'
 
 type ProjectWorkspaceProps = {
@@ -24,6 +28,55 @@ type LegacyCoordinateEntry = {
 
 type ScanStatus = 'idle' | 'scanning' | 'paused' | 'stopped' | 'completed' | 'error';
 type WorkspaceTab = 'scan' | 'coordinates';
+type ModelExportFormat = 'stl' | 'obj' | 'ply' | 'glb';
+
+function isModelExportFormat(value: string): value is ModelExportFormat {
+  return value === 'stl' || value === 'obj' || value === 'ply' || value === 'glb';
+}
+
+async function createModelExportBlob(
+  format: ModelExportFormat,
+  points: CylindricalPoint[],
+  scale: number
+): Promise<Blob> {
+  if (format === 'stl') {
+    return createPrintableStl(points, scale);
+  }
+
+  const geometry = createPrintableGeometry(points, scale);
+  const material = new THREE.MeshStandardMaterial({ color: 0x5b8fd1 });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'Scanned Model';
+  mesh.updateMatrixWorld(true);
+
+  try {
+    switch (format) {
+      case 'obj':
+        return new Blob([new OBJExporter().parse(mesh)], { type: 'text/plain' });
+      case 'ply': {
+        const plyData = new PLYExporter().parse(mesh, () => {}, { binary: true });
+        if (plyData === null) {
+          throw new Error('The PLY model could not be generated.');
+        }
+        return new Blob([plyData], { type: 'application/octet-stream' });
+      }
+      case 'glb': {
+        const glbData = await new GLTFExporter().parseAsync(mesh, { binary: true });
+        if (!(glbData instanceof ArrayBuffer)) {
+          throw new Error('The GLB model could not be generated.');
+        }
+        return new Blob([glbData], { type: 'model/gltf-binary' });
+      }
+      default: {
+        const exhaustiveFormat: never = format;
+        throw new Error(`Unsupported model format: ${exhaustiveFormat}`);
+      }
+    }
+  } finally {
+    geometry.dispose();
+    material.dispose();
+  }
+}
 
 function formatDuration(milliseconds: number | null, roundUp = false): string {
   if (milliseconds === null || !Number.isFinite(milliseconds)) {
@@ -118,27 +171,38 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
   const activeScanStartedAtRef = useRef<number | null>(null);
   const lastStorageWriteAtRef = useRef(0);
   const [stlScale, setStlScale] = useState('1');
+  const [isScaleCalibrated, setIsScaleCalibrated] = useState(false);
   const [stlError, setStlError] = useState<string | null>(null);
   const [isStlScaleOpen, setIsStlScaleOpen] = useState(false);
+  const [modelExportFormat, setModelExportFormat] = useState<ModelExportFormat>('stl');
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<WorkspaceTab>('scan');
+  const [showStlPreview, setShowStlPreview] = useState(false);
   const scanTabRef = useRef<HTMLButtonElement>(null);
   const coordinatesTabRef = useRef<HTMLButtonElement>(null);
   const stlExportTriggerRef = useRef<HTMLButtonElement>(null);
+  const modelFormatSelectRef = useRef<HTMLSelectElement>(null);
   const stlScaleInputRef = useRef<HTMLInputElement>(null);
   const stlDialogCancelRef = useRef<HTMLButtonElement>(null);
 
   function handleWorkspaceTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     let nextTab: WorkspaceTab | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'End') {
+    const tabs: WorkspaceTab[] = ['scan', 'coordinates'];
+    const currentTabIndex = tabs.indexOf(activeWorkspaceTab);
+    if (event.key === 'ArrowRight') {
+      nextTab = tabs[(currentTabIndex + 1) % tabs.length];
+    } else if (event.key === 'ArrowLeft') {
+      nextTab = tabs[(currentTabIndex + tabs.length - 1) % tabs.length];
+    } else if (event.key === 'End') {
       nextTab = 'coordinates';
-    } else if (event.key === 'ArrowLeft' || event.key === 'Home') {
+    } else if (event.key === 'Home') {
       nextTab = 'scan';
     }
 
     if (nextTab) {
       event.preventDefault();
       setActiveWorkspaceTab(nextTab);
-      (nextTab === 'scan' ? scanTabRef : coordinatesTabRef).current?.focus();
+      const nextTabRef = nextTab === 'scan' ? scanTabRef : coordinatesTabRef;
+      nextTabRef.current?.focus();
     }
   }
 
@@ -170,7 +234,7 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
     if (
       event.key === 'Tab' &&
       event.shiftKey &&
-      document.activeElement === stlScaleInputRef.current
+      document.activeElement === modelFormatSelectRef.current
     ) {
       event.preventDefault();
       stlDialogCancelRef.current?.focus();
@@ -180,7 +244,7 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
       document.activeElement === stlDialogCancelRef.current
     ) {
       event.preventDefault();
-      stlScaleInputRef.current?.focus();
+      modelFormatSelectRef.current?.focus();
     }
   }
 
@@ -189,21 +253,26 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
     setCoordinateState(updatedState);
   }
 
-  function applyCoordinates() {
+  function updateCoordinatesFromText(text: string, showParseError = false) {
     const currentState = coordinateStateRef.current;
-    const parsed = parseCoordinates(currentState.text);
+    const parsed = parseCoordinates(text);
     if (parsed.error) {
-      updateCoordinateState({ ...currentState, error: parsed.error });
+      updateCoordinateState({
+        ...currentState,
+        text,
+        error: showParseError ? parsed.error : null,
+      });
       return;
     }
 
     try {
-      localStorage.setItem(storageKey, currentState.text);
-      updateCoordinateState({ text: currentState.text, points: parsed.points, error: null });
+      localStorage.setItem(storageKey, text);
+      updateCoordinateState({ text, points: parsed.points, error: null });
     } catch (error) {
       console.error(`Could not save coordinates for project ${project.id}.`, error);
       updateCoordinateState({
-        ...currentState,
+        text,
+        points: parsed.points,
         error: 'Coordinates could not be saved.',
       });
     }
@@ -444,14 +513,18 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
     void stopScan();
   }
 
-  function exportStl() {
+  async function exportModel() {
     try {
-      const blob = createPrintableStl(coordinateState.points, Number(stlScale));
+      const blob = await createModelExportBlob(
+        modelExportFormat,
+        coordinateState.points,
+        Number(stlScale)
+      );
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       const safeProjectTitle = project.title.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '');
       link.href = objectUrl;
-      link.download = `${safeProjectTitle || 'project'}.stl`;
+      link.download = `${safeProjectTitle || 'project'}.${modelExportFormat}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -459,8 +532,12 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
       setStlError(null);
       closeStlScaleDialog();
     } catch (error) {
-      console.error(`Could not export an STL for project ${project.id}.`, error);
-      setStlError(error instanceof Error ? error.message : 'The STL file could not be created.');
+      console.error(`Could not export a ${modelExportFormat.toUpperCase()} model for project ${project.id}.`, error);
+      setStlError(
+        error instanceof Error
+          ? error.message
+          : `The ${modelExportFormat.toUpperCase()} model could not be created.`
+      );
     }
   }
 
@@ -667,7 +744,7 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
             >
               <h2>Cylindrical coordinates</h2>
               <p className="CoordinateHint">
-                Paste one point per line as r, theta, z. Theta uses degrees; r must be zero or greater.
+                Paste one point per line as r, theta, z. Valid changes plot automatically. Theta uses degrees; r must be zero or greater.
               </p>
               <textarea
                 className="CoordinateInput"
@@ -676,22 +753,9 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
                 placeholder={'r, theta, z\n1, 0, 0\n2, 90, 1'}
                 value={coordinateState.text}
                 disabled={scanStatus === 'scanning' || scanStatus === 'paused'}
-                onChange={(event) =>
-                  updateCoordinateState({
-                    ...coordinateStateRef.current,
-                    text: event.target.value,
-                    error: null,
-                  })
-                }
+                onChange={(event) => updateCoordinatesFromText(event.target.value)}
+                onBlur={() => updateCoordinatesFromText(coordinateStateRef.current.text, true)}
               />
-              <button
-                className="CoordinateAdd"
-                type="button"
-                disabled={scanStatus === 'scanning' || scanStatus === 'paused'}
-                onClick={applyCoordinates}
-              >
-                Plot coordinates
-              </button>
               {coordinateState.error && (
                 <p className="CoordinateError" role="alert">{coordinateState.error}</p>
               )}
@@ -701,22 +765,24 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
         <section className="CoordinateViewer">
           <div className="CoordinateViewerHeader">
             <h2>3D view ({coordinateState.points.length.toLocaleString()} points)</h2>
-            <button
-              ref={stlExportTriggerRef}
-              className="StlExportTrigger"
-              type="button"
-              disabled={
-                coordinateState.points.length === 0 ||
-                scanStatus === 'scanning' ||
-                scanStatus === 'paused'
-              }
-              onClick={() => {
-                setStlError(null);
-                setIsStlScaleOpen(true);
-              }}
-            >
-              Export STL
-            </button>
+            <div className="CoordinateViewerActions">
+              <button
+                ref={stlExportTriggerRef}
+                className="StlExportTrigger"
+                type="button"
+                disabled={
+                  coordinateState.points.length === 0 ||
+                  scanStatus === 'scanning' ||
+                  scanStatus === 'paused'
+                }
+                onClick={() => {
+                  setStlError(null);
+                  setIsStlScaleOpen(true);
+                }}
+              >
+                Export model
+              </button>
+            </div>
           </div>
           {isStlScaleOpen && (
             <div
@@ -731,15 +797,31 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
                 className="StlExportDialog"
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby="StlExportTitle"
-                aria-describedby="StlScaleHelp"
-                onSubmit={(event) => {
+                aria-labelledby="ModelExportTitle"
+                aria-describedby="ModelExportHelp"
+                onSubmit={async (event) => {
                   event.preventDefault();
-                  exportStl();
+                  await exportModel();
                 }}
                 onKeyDown={handleStlDialogKeyDown}
               >
-                <h2 id="StlExportTitle">Export STL</h2>
+                <h2 id="ModelExportTitle">Export model</h2>
+                <label htmlFor="ModelExportFormat">File format</label>
+                <select
+                  ref={modelFormatSelectRef}
+                  id="ModelExportFormat"
+                  value={modelExportFormat}
+                  onChange={(event) => {
+                    if (isModelExportFormat(event.target.value)) {
+                      setModelExportFormat(event.target.value);
+                    }
+                  }}
+                >
+                  <option value="stl">STL (.stl)</option>
+                  <option value="obj">OBJ (.obj)</option>
+                  <option value="ply">PLY (.ply)</option>
+                  <option value="glb">GLB (.glb)</option>
+                </select>
                 <label htmlFor="StlScale">Scale (millimeters per coordinate unit)</label>
                 <input
                   ref={stlScaleInputRef}
@@ -751,15 +833,16 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
                   autoFocus
                   onChange={(event) => {
                     setStlScale(event.target.value);
+                    setIsScaleCalibrated(true);
                     setStlError(null);
                   }}
                 />
-                <p id="StlScaleHelp">
-                  Scale is applied to the STL dimensions. The export is a closed solid.
+                <p id="ModelExportHelp">
+                  Scale is applied to the exported model dimensions. STL, OBJ, PLY, and GLB are supported.
                 </p>
                 {stlError && <p className="CoordinateError" role="alert">{stlError}</p>}
                 <div className="StlExportDialogActions">
-                  <button type="submit">Export STL</button>
+                  <button type="submit">Export model</button>
                   <button
                     ref={stlDialogCancelRef}
                     type="button"
@@ -771,7 +854,19 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
               </form>
             </div>
           )}
-          <CoordinatePlot3D points={coordinateState.points} />
+          <CoordinatePlot3D
+            points={coordinateState.points}
+            scale={stlScale}
+            isScaleCalibrated={isScaleCalibrated}
+            showStlPreview={showStlPreview}
+            isScanActive={scanStatus === 'scanning' || scanStatus === 'paused'}
+            onScaleChange={(nextScale) => {
+              setStlScale(nextScale);
+              setIsScaleCalibrated(true);
+              setStlError(null);
+            }}
+            onToggleStlPreview={() => setShowStlPreview((showing) => !showing)}
+          />
         </section>
       </div>
     </section>

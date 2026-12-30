@@ -738,7 +738,6 @@ body {
 }
 
 .ScannerButton:disabled,
-.CoordinateAdd:disabled,
 .CoordinateInput:disabled {
   cursor: not-allowed;
   opacity: 0.6;
@@ -834,28 +833,19 @@ body {
   resize: vertical;
 }
 
-.CoordinateAdd {
-  align-self: flex-start;
-  margin-top: 10px;
-  padding: 7px 9px;
-  border: 1px solid #dce1e8;
-  border-radius: 6px;
-  background-color: white;
-  color: #344054;
-  cursor: pointer;
-  font: inherit;
-}
-
-.CoordinateAdd:hover {
-  background-color: #f8f9fb;
-}
-
 .CoordinateViewerHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
+}
+
+.CoordinateViewerActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .CoordinateViewerHeader h2 {
@@ -937,12 +927,15 @@ body {
   font-size: 1.125rem;
 }
 
-.StlExportDialog input {
+.StlExportDialog input,
+.StlExportDialog select {
   width: 100%;
   padding: 9px 10px;
   border: 1px solid #dce1e8;
   border-radius: 6px;
   box-sizing: border-box;
+  background-color: white;
+  color: #344054;
   font: inherit;
 }
 
@@ -1076,6 +1069,524 @@ body {
   background-color: #f8f9fb;
 }
 
+.CoordinatePlotWorkspace {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.ViewCube {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  width: 132px;
+  height: 140px;
+  perspective: 260px;
+  pointer-events: none;
+}
+
+.ViewCubeBody {
+  position: absolute;
+  top: 36px;
+  left: 38px;
+  width: 56px;
+  height: 56px;
+  transform: rotateX(25deg) rotateY(-35deg);
+  transform-style: preserve-3d;
+}
+
+.ViewCubeRotate {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background-color: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  pointer-events: auto;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.ViewCubeRotate:hover {
+  background-color: rgba(37, 99, 166, 0.1);
+  color: #2563a6;
+}
+
+.ViewCubeRotate--up {
+  top: 6px;
+  left: 54px;
+}
+
+.ViewCubeRotate--down {
+  bottom: 8px;
+  left: 54px;
+}
+
+.ViewCubeRotate--left {
+  top: 58px;
+  left: 2px;
+}
+
+.ViewCubeRotate--right {
+  top: 58px;
+  right: 2px;
+}
+
+.ViewCubeFace {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border: 1px solid #98a2b3;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #344054;
+  backface-visibility: hidden;
+  box-sizing: border-box;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 3px rgba(16, 24, 40, 0.16);
+  transform-style: preserve-3d;
+}
+
+.ViewCubeFace--front {
+  background-color: rgba(255, 255, 255, 0.98);
+}
+
+.ViewCubeFace--right {
+  background-color: rgba(238, 242, 246, 0.96);
+}
+
+.ViewCubeFace--top {
+  background-color: rgba(248, 250, 252, 0.98);
+}
+
+.ViewCubeHotspot {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.6rem;
+  font-weight: 600;
+  pointer-events: auto;
+  transform: translateZ(1px);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ViewCubeHotspot:hover {
+  background-color: #2563a6;
+  color: white;
+}
+
+.ViewCubeHotspot:focus-visible {
+  outline: 2px solid #2563a6;
+  outline-offset: -2px;
+}
+
+.ViewCubeHotspot--top-left,
+.ViewCubeHotspot--top-right,
+.ViewCubeHotspot--bottom-left,
+.ViewCubeHotspot--bottom-right {
+  width: 18px;
+  height: 18px;
+}
+
+.ViewCubeHotspot--top,
+.ViewCubeHotspot--bottom {
+  left: 18px;
+  width: 20px;
+  height: 18px;
+}
+
+.ViewCubeHotspot--left,
+.ViewCubeHotspot--right {
+  top: 18px;
+  width: 18px;
+  height: 20px;
+}
+
+.ViewCubeHotspot--center {
+  top: 18px;
+  left: 18px;
+  width: 20px;
+  height: 20px;
+}
+
+.ViewCubeHotspot--top-left {
+  top: 0;
+  left: 0;
+}
+
+.ViewCubeHotspot--top,
+.ViewCubeHotspot--top-right {
+  top: 0;
+}
+
+.ViewCubeHotspot--top-right,
+.ViewCubeHotspot--right,
+.ViewCubeHotspot--bottom-right {
+  right: 0;
+}
+
+.ViewCubeHotspot--bottom-left,
+.ViewCubeHotspot--bottom,
+.ViewCubeHotspot--bottom-right {
+  bottom: 0;
+}
+
+.ViewCubeHotspot--bottom {
+  bottom: 0;
+}
+
+.ViewCubeHotspot--left,
+.ViewCubeHotspot--top-left,
+.ViewCubeHotspot--bottom-left {
+  left: 0;
+}
+
+.ViewCubeAxes {
+  position: absolute;
+  top: 56px;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 5;
+  transform: translate3d(0, 0, 28px);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.ViewCubeAxisLine {
+  position: absolute;
+  display: block;
+  width: 64px;
+  height: 3px;
+  transform-origin: left center;
+  color: #344054;
+}
+
+.ViewCubeAxisLine::before {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background-color: currentColor;
+  content: "";
+}
+
+.ViewCubeAxisLine > span {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 4px);
+  padding: 1px 3px;
+  border: 1px solid rgba(208, 213, 221, 0.9);
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.96);
+  color: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 2px white;
+  transform: translateY(-50%);
+}
+
+.ViewCubeAxisLine--x {
+  color: #b42318;
+}
+
+.ViewCubeAxisLine--y {
+  color: #15803d;
+  transform: rotateY(90deg);
+}
+
+.ViewCubeAxisLine--z {
+  color: #1d4ed8;
+  transform: rotate(-90deg);
+}
+
+.ViewCubeAxes::before {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: #344054;
+  content: "";
+}
+
+.ViewCubeFace--front {
+  transform: translateZ(28px);
+}
+
+.ViewCubeFace--back {
+  transform: rotateY(180deg) translateZ(28px);
+}
+
+.ViewCubeFace--left {
+  transform: rotateY(-90deg) translateZ(28px);
+}
+
+.ViewCubeFace--right {
+  transform: rotateY(90deg) translateZ(28px);
+}
+
+.ViewCubeFace--top {
+  transform: rotateX(-90deg) translateZ(28px);
+}
+
+.ViewCubeFace--bottom {
+  transform: rotateX(90deg) translateZ(28px);
+}
+
+.CoordinatePlotTools {
+  position: absolute;
+  z-index: 2;
+  right: auto;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  transform: translateX(-50%);
+  padding: 8px;
+  border: 1px solid rgba(208, 213, 221, 0.9);
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.16);
+  backdrop-filter: blur(8px);
+  box-sizing: border-box;
+}
+
+.CoordinatePlotButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.StlMeasureControls {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+}
+
+.StlMeasureControls > .StlPreviewToggle {
+  border: 0;
+  border-radius: 0;
+}
+
+.StlMeasureControls > .MeasureToolButton {
+  border: 0;
+  border-left: 1px solid #dce1e8;
+  border-radius: 0;
+}
+
+.MeasureToolButton {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  place-items: center;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+}
+
+.MeasureToolButton svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.MeasureToolButton:hover {
+  background-color: #f8f9fb;
+}
+
+.MeasureToolButton[aria-pressed="true"] {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+}
+
+.MeasureToolButton[aria-pressed="true"]:hover {
+  background-color: #1d4f86;
+}
+
+.MeasureToolButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.StlPreviewToggle {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.StlPreviewToggle:hover {
+  background-color: #f8f9fb;
+}
+
+.StlPreviewToggle[aria-pressed="true"] {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+}
+
+.StlPreviewToggle[aria-pressed="true"]:hover {
+  background-color: #1d4f86;
+}
+
+.StlPreviewToggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.CoordinatePlotMeasurement {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 12px;
+  max-width: min(300px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid rgba(208, 213, 221, 0.9);
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #344054;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.16);
+  backdrop-filter: blur(8px);
+  box-sizing: border-box;
+}
+
+.CoordinatePlotCalibration {
+  width: min(320px, calc(100% - 24px));
+}
+
+.CoordinatePlotCalibration > label {
+  color: #475467;
+  font-weight: 600;
+}
+
+.CoordinatePlotCalibrationFields {
+  display: flex;
+  gap: 6px;
+}
+
+.CoordinatePlotCalibrationFields input,
+.CoordinatePlotCalibrationFields select {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  font: inherit;
+}
+
+.CoordinatePlotCalibrationFields input {
+  flex: 1;
+}
+
+.CoordinatePlotCalibrationError {
+  color: #b42318;
+}
+
+.CoordinatePlotCalibrationActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.CoordinatePlotCalibrationActions button {
+  padding: 6px 9px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.CoordinatePlotCalibrationActions button[type="submit"] {
+  border-color: #2563a6;
+  background-color: #2563a6;
+  color: white;
+}
+
+.CoordinatePlotMeasurement strong {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.CoordinatePlotMeasurementScale {
+  display: flex;
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px solid #e5e7eb;
+  color: #475467;
+}
+
+.CoordinatePlotMeasurementAxis {
+  font-weight: 600;
+}
+
+.CoordinatePlotMeasurementAxis--x {
+  color: #b42318;
+}
+
+.CoordinatePlotMeasurementAxis--y {
+  color: #15803d;
+}
+
+.CoordinatePlotMeasurementAxis--z {
+  color: #1d4ed8;
+}
+
 .CoordinatePlot canvas {
   display: block;
 }
@@ -1124,10 +1635,19 @@ body {
   }
 
   .CoordinateViewer {
-    min-height: 360px;
+    min-height: 460px;
   }
 
   .CoordinatePlot {
-    min-height: 300px;
+    min-height: 240px;
+  }
+
+  .CoordinatePlotMeasurement {
+    bottom: 72px;
+  }
+
+  .CoordinatePlotButtons {
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 }
