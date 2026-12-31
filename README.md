@@ -1,4 +1,15 @@
-# React + TypeScript + Vite
+# 3D Scanner
+
+## Firebase Authentication setup
+
+1. Create a Firebase project and register a web app.
+2. In Firebase Console, enable **Email/Password** and **Google** under Authentication providers. Add the app's local and deployed hostnames to **Authorized domains**.
+3. Copy `.env.example` to `.env.local` and fill in the web app's `apiKey`, `authDomain`, `projectId`, and `appId`.
+4. Restart the Vite dev server after changing environment variables.
+
+The app requires a signed-in Firebase user to access the scanner. Create accounts with email/password from the sign-in screen or continue with Google. Project and scan data remain in this browser's local storage; authentication does not sync data between devices.
+
+Firebase web configuration is included in client-side code and is not a private credential. Do not put service account keys or other private secrets in `VITE_*` variables.
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

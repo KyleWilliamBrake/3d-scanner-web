@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js'
@@ -29,6 +29,92 @@ type LegacyCoordinateEntry = {
 type ScanStatus = 'idle' | 'scanning' | 'paused' | 'stopped' | 'completed' | 'error';
 type WorkspaceTab = 'scan' | 'coordinates';
 type ModelExportFormat = 'stl' | 'obj' | 'ply' | 'glb';
+type MeasurementUnit = 'mm' | 'cm' | 'in';
+type ScaleCalibration = {
+  scale: string;
+  calibrated: boolean;
+  unit: MeasurementUnit;
+};
+
+const DEFAULT_SCALE_CALIBRATION: ScaleCalibration = {
+  scale: '1',
+  calibrated: false,
+  unit: 'mm',
+};
+
+function isMeasurementUnit(value: unknown): value is MeasurementUnit {
+  return value === 'mm' || value === 'cm' || value === 'in';
+}
+
+function getScanQuality(points: CylindricalPoint[]) {
+  if (points.length === 0) {
+    return null;
+  }
+
+  const angles = [...new Set(points.map(({ thetaDegrees }) => {
+    const normalized = ((thetaDegrees % 360) + 360) % 360;
+    return Math.round(normalized * 10) / 10 % 360;
+  }))].sort((first, second) => first - second);
+
+  if (angles.length < 3) {
+    return 'At least three distinct scan angles are needed to create a model.';
+  }
+
+  const gaps = angles.map((angle, index) => {
+    const nextAngle = angles[(index + 1) % angles.length];
+    return (nextAngle - angle + 360) % 360;
+  });
+  const sortedGaps = [...gaps].sort((first, second) => first - second);
+  const medianGap = sortedGaps[Math.floor(sortedGaps.length / 2)];
+  const largestGap = sortedGaps[sortedGaps.length - 1];
+  const coverage = 360 - largestGap;
+  const hasLargeGap = largestGap > medianGap * 2.5;
+
+  return hasLargeGap || coverage < 330
+    ? 'Possible missing scan coverage. The model may contain gaps or fail to export.'
+    : null;
+}
+
+function loadScaleCalibration(projectId: string): { calibration: ScaleCalibration; error: string | null } {
+  const storageKey = `scanner-project-scale-calibration-${projectId}`;
+  try {
+    const savedCalibration = localStorage.getItem(storageKey);
+    if (savedCalibration === null) {
+      return { calibration: DEFAULT_SCALE_CALIBRATION, error: null };
+    }
+
+    const parsed: unknown = JSON.parse(savedCalibration);
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('scale' in parsed) ||
+      typeof parsed.scale !== 'string' ||
+      !Number.isFinite(Number(parsed.scale)) ||
+      Number(parsed.scale) <= 0 ||
+      !('calibrated' in parsed) ||
+      typeof parsed.calibrated !== 'boolean' ||
+      !('unit' in parsed) ||
+      !isMeasurementUnit(parsed.unit)
+    ) {
+      throw new Error('Saved scale calibration has an invalid format.');
+    }
+
+    return {
+      calibration: {
+        scale: parsed.scale,
+        calibrated: parsed.calibrated,
+        unit: parsed.unit,
+      },
+      error: null,
+    };
+  } catch (error) {
+    console.error(`Could not load scale calibration for project ${projectId}.`, error);
+    return {
+      calibration: DEFAULT_SCALE_CALIBRATION,
+      error: 'Saved scale calibration could not be loaded.',
+    };
+  }
+}
 
 function isModelExportFormat(value: string): value is ModelExportFormat {
   return value === 'stl' || value === 'obj' || value === 'ply' || value === 'glb';
@@ -170,8 +256,9 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
   const elapsedScanMsRef = useRef(0);
   const activeScanStartedAtRef = useRef<number | null>(null);
   const lastStorageWriteAtRef = useRef(0);
-  const [stlScale, setStlScale] = useState('1');
-  const [isScaleCalibrated, setIsScaleCalibrated] = useState(false);
+  const [loadedScaleCalibration] = useState(() => loadScaleCalibration(project.id));
+  const [scaleCalibration, setScaleCalibration] = useState(loadedScaleCalibration.calibration);
+  const [scalePersistenceError, setScalePersistenceError] = useState(loadedScaleCalibration.error);
   const [stlError, setStlError] = useState<string | null>(null);
   const [isStlScaleOpen, setIsStlScaleOpen] = useState(false);
   const [modelExportFormat, setModelExportFormat] = useState<ModelExportFormat>('stl');
@@ -183,6 +270,25 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
   const modelFormatSelectRef = useRef<HTMLSelectElement>(null);
   const stlScaleInputRef = useRef<HTMLInputElement>(null);
   const stlDialogCancelRef = useRef<HTMLButtonElement>(null);
+
+  function updateScaleCalibration(updates: Partial<ScaleCalibration>) {
+    const updatedCalibration = { ...scaleCalibration, ...updates };
+    setScaleCalibration(updatedCalibration);
+    if (!Number.isFinite(Number(updatedCalibration.scale)) || Number(updatedCalibration.scale) <= 0) {
+      return;
+    }
+
+    try {
+      localStorage.setItem(
+        `scanner-project-scale-calibration-${project.id}`,
+        JSON.stringify(updatedCalibration)
+      );
+      setScalePersistenceError(null);
+    } catch (error) {
+      console.error(`Could not save scale calibration for project ${project.id}.`, error);
+      setScalePersistenceError('Scale calibration could not be saved in this browser.');
+    }
+  }
 
   function handleWorkspaceTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     let nextTab: WorkspaceTab | null = null;
@@ -518,7 +624,7 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
       const blob = await createModelExportBlob(
         modelExportFormat,
         coordinateState.points,
-        Number(stlScale)
+        Number(scaleCalibration.scale)
       );
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -600,6 +706,10 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
       : scanStatus === 'error'
         ? 'Scan error'
         : `Scan ${scanStatus}`;
+  const scanQualityWarning = useMemo(
+    () => getScanQuality(coordinateState.points),
+    [coordinateState.points]
+  );
 
   return (
     <section className="ProjectWorkspace">
@@ -784,6 +894,14 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
               </button>
             </div>
           </div>
+          {scalePersistenceError && (
+            <p className="CoordinateError" role="alert">{scalePersistenceError}</p>
+          )}
+          {scanQualityWarning && (
+            <p className="ScanQuality ScanQuality--warning" role="alert">
+              {scanQualityWarning}
+            </p>
+          )}
           {isStlScaleOpen && (
             <div
               className="StlExportOverlay"
@@ -829,11 +947,13 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
                   type="number"
                   min="0.001"
                   step="any"
-                  value={stlScale}
+                  value={scaleCalibration.scale}
                   autoFocus
                   onChange={(event) => {
-                    setStlScale(event.target.value);
-                    setIsScaleCalibrated(true);
+                    updateScaleCalibration({
+                      scale: event.target.value,
+                      calibrated: true,
+                    });
                     setStlError(null);
                   }}
                 />
@@ -856,13 +976,17 @@ export default function ProjectWorkspace({ project }: ProjectWorkspaceProps) {
           )}
           <CoordinatePlot3D
             points={coordinateState.points}
-            scale={stlScale}
-            isScaleCalibrated={isScaleCalibrated}
+            scale={scaleCalibration.scale}
+            isScaleCalibrated={scaleCalibration.calibrated}
+            measurementUnit={scaleCalibration.unit}
             showStlPreview={showStlPreview}
             isScanActive={scanStatus === 'scanning' || scanStatus === 'paused'}
-            onScaleChange={(nextScale) => {
-              setStlScale(nextScale);
-              setIsScaleCalibrated(true);
+            onCalibrationChange={(nextScale, unit) => {
+              updateScaleCalibration({
+                scale: nextScale,
+                calibrated: true,
+                unit,
+              });
               setStlError(null);
             }}
             onToggleStlPreview={() => setShowStlPreview((showing) => !showing)}

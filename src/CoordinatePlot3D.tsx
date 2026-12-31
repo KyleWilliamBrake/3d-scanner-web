@@ -9,9 +9,10 @@ type CoordinatePlot3DProps = {
   points: CylindricalPoint[];
   scale: string;
   isScaleCalibrated: boolean;
+  measurementUnit: MeasurementUnit;
   showStlPreview?: boolean;
   isScanActive?: boolean;
-  onScaleChange: (scale: string) => void;
+  onCalibrationChange: (scale: string, unit: MeasurementUnit) => void;
   onToggleStlPreview?: () => void;
 };
 
@@ -37,13 +38,13 @@ type CubeFaceRegion = {
   description: string;
 };
 
-const STANDARD_VIEWS: Record<StandardView, { direction: THREE.Vector3; up: THREE.Vector3 }> = {
-  front: { direction: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) },
-  back: { direction: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) },
-  left: { direction: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
-  right: { direction: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
-  top: { direction: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, -1) },
-  bottom: { direction: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, 1) },
+const STANDARD_VIEWS: Record<StandardView, THREE.Vector3> = {
+  front: new THREE.Vector3(0, 0, 1),
+  back: new THREE.Vector3(0, 0, -1),
+  left: new THREE.Vector3(-1, 0, 0),
+  right: new THREE.Vector3(1, 0, 0),
+  top: new THREE.Vector3(0, 1, 0),
+  bottom: new THREE.Vector3(0, -1, 0),
 };
 
 const CUBE_FACE_FRAMES: Record<StandardView, CubeFaceFrame> = {
@@ -172,20 +173,23 @@ export default function CoordinatePlot3D({
   points,
   scale,
   isScaleCalibrated,
+  measurementUnit,
   showStlPreview = false,
   isScanActive = false,
-  onScaleChange,
+  onCalibrationChange,
   onToggleStlPreview,
 }: CoordinatePlot3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewCubeBodyRef = useRef<HTMLDivElement>(null);
   const pointsGroupRef = useRef<THREE.Group | null>(null);
+  const pointsMaterialRef = useRef<THREE.PointsMaterial | null>(null);
   const stlPreviewGroupRef = useRef<THREE.Group | null>(null);
   const measurementGroupRef = useRef<THREE.Group | null>(null);
   const renderRef = useRef<(() => void) | null>(null);
   const setStandardViewRef = useRef<(view: StandardView) => void>(() => {});
   const setSnapViewRef = useRef<(direction: THREE.Vector3) => void>(() => {});
   const rotateViewRef = useRef<(rotation: ViewRotation) => void>(() => {});
+  const fitViewRef = useRef<() => void>(() => {});
   const measureModeRef = useRef(false);
   const onMeasureHitRef = useRef<(point: THREE.Vector3) => void>(() => {});
   const statusStore = useMemo(() => new ViewerStatusStore(), []);
@@ -199,29 +203,39 @@ export default function CoordinatePlot3D({
   const [isRecalibrating, setIsRecalibrating] = useState(false);
   const [referenceDistance, setReferenceDistance] = useState('');
   const [referenceUnit, setReferenceUnit] = useState<MeasurementUnit>('mm');
-  const [measurementUnit, setMeasurementUnit] = useState<MeasurementUnit>('mm');
   const [calibrationError, setCalibrationError] = useState<string | null>(null);
   const [showPoints, setShowPoints] = useState(true);
+  const [pointSize, setPointSize] = useState(5);
+  const [pointColor, setPointColor] = useState('#2563eb');
+  const [modelColor, setModelColor] = useState('#5b8fd1');
+  const [modelOpacity, setModelOpacity] = useState(0.45);
+  const pointAppearanceRef = useRef({ color: pointColor, size: pointSize });
+  const modelAppearanceRef = useRef({ color: modelColor, opacity: modelOpacity });
   const [measureSelection, setMeasureSelection] = useState<MeasureSelection>({
     sourcePoints: points,
     points: [],
   });
   const measureSelectionRef = useRef(measureSelection);
+  useEffect(() => {
+    pointAppearanceRef.current = { color: pointColor, size: pointSize };
+    modelAppearanceRef.current = { color: modelColor, opacity: modelOpacity };
+  }, [modelColor, modelOpacity, pointColor, pointSize]);
   const selectedMeasurePoints = useMemo(
     () => measureSelection.sourcePoints === points ? measureSelection.points : [],
     [measureSelection, points]
   );
+  const pointCloudExtent = useMemo(() => getPointCloudExtent(points), [points]);
   const scaleValue = Number(scale);
   const isScaleValid = scale.trim() !== '' && Number.isFinite(scaleValue) && scaleValue > 0;
   const measurementDeltas = selectedMeasurePoints.length === 2 && isScaleCalibrated && isScaleValid
     ? (() => {
       const [first, second] = selectedMeasurePoints;
-      const extent = getPointCloudExtent(points);
       const conversion = scaleValue / MEASUREMENT_UNIT_IN_MM[measurementUnit];
-      const x = Math.abs(second.x - first.x) * extent * conversion;
-      const y = Math.abs(second.z - first.z) * extent * conversion;
-      const z = Math.abs(second.y - first.y) * extent * conversion;
-      return { x, y, z, total: Math.hypot(x, y, z) };
+      const x = Math.abs(second.x - first.x) * pointCloudExtent * conversion;
+      const y = Math.abs(second.z - first.z) * pointCloudExtent * conversion;
+      const z = Math.abs(second.y - first.y) * pointCloudExtent * conversion;
+      const minimum = first.distanceTo(second) * pointCloudExtent * conversion;
+      return { x, y, z, total: Math.hypot(x, y, z), minimum };
     })()
     : null;
 
@@ -330,8 +344,7 @@ export default function CoordinatePlot3D({
       return;
     }
 
-    onScaleChange(String(scaleInMillimeters));
-    setMeasurementUnit(referenceUnit);
+    onCalibrationChange(String(scaleInMillimeters), referenceUnit);
     setIsCalibrating(false);
     setCalibrationError(null);
   }
@@ -451,7 +464,7 @@ export default function CoordinatePlot3D({
     renderRef.current = render;
     controls.addEventListener('change', render);
 
-    const setCameraDirection = (direction: THREE.Vector3, up: THREE.Vector3) => {
+    const setCameraDirection = (direction: THREE.Vector3) => {
       const bounds = new THREE.Box3();
       bounds.expandByObject(pointsGroup);
       bounds.expandByObject(stlPreviewGroup);
@@ -462,20 +475,29 @@ export default function CoordinatePlot3D({
 
       controls.target.copy(target);
       camera.position.copy(target).addScaledVector(direction.clone().normalize(), distance);
-      camera.up.copy(up);
-      camera.lookAt(target);
       controls.update();
       render();
     };
     setStandardViewRef.current = (view) => {
-      const { direction, up } = STANDARD_VIEWS[view];
-      setCameraDirection(direction, up);
+      setCameraDirection(STANDARD_VIEWS[view]);
     };
-    setSnapViewRef.current = (direction) => {
-      const up = Math.abs(direction.y) > 0.9
-        ? new THREE.Vector3(0, 0, direction.y > 0 ? -1 : 1)
-        : new THREE.Vector3(0, 1, 0);
-      setCameraDirection(direction, up);
+    setSnapViewRef.current = (direction) => setCameraDirection(direction);
+    fitViewRef.current = () => {
+      const bounds = new THREE.Box3();
+      bounds.expandByObject(pointsGroup);
+      bounds.expandByObject(stlPreviewGroup);
+      const target = bounds.isEmpty()
+        ? new THREE.Vector3()
+        : bounds.getCenter(new THREE.Vector3());
+      const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+      const direction = new THREE.Vector3(1, 0.8, 1).normalize();
+
+      const radius = Math.max(sphere.radius, 0.1);
+      const fitDistance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15;
+      controls.target.copy(target);
+      camera.position.copy(target).addScaledVector(direction, fitDistance);
+      controls.update();
+      render();
     };
     rotateViewRef.current = (rotation) => {
       const target = controls.target;
@@ -491,9 +513,7 @@ export default function CoordinatePlot3D({
         spherical.phi += Math.PI / 12;
       }
       spherical.makeSafe();
-      camera.up.set(0, 1, 0);
       camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(spherical));
-      camera.lookAt(target);
       controls.update();
       render();
     };
@@ -547,6 +567,7 @@ export default function CoordinatePlot3D({
       setStandardViewRef.current = () => {};
       setSnapViewRef.current = () => {};
       rotateViewRef.current = () => {};
+      fitViewRef.current = () => {};
     };
   }, [statusStore]);
 
@@ -558,6 +579,7 @@ export default function CoordinatePlot3D({
 
     clearRenderableGroup(pointsGroup);
     if (!showPoints || points.length === 0) {
+      pointsMaterialRef.current = null;
       renderRef.current?.();
       return;
     }
@@ -582,11 +604,13 @@ export default function CoordinatePlot3D({
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const appearance = pointAppearanceRef.current;
     const material = new THREE.PointsMaterial({
-      color: '#2563eb',
-      size: 5,
+      color: appearance.color,
+      size: appearance.size,
       sizeAttenuation: false,
     });
+    pointsMaterialRef.current = material;
     pointsGroup.add(new THREE.Points(geometry, material));
     renderRef.current?.();
   }, [points, showPoints]);
@@ -616,13 +640,14 @@ export default function CoordinatePlot3D({
           const geometry = new STLLoader().parse(buffer);
           geometry.scale(1 / extent, 1 / extent, 1 / extent);
           geometry.computeVertexNormals();
+          const appearance = modelAppearanceRef.current;
           const mesh = new THREE.Mesh(
             geometry,
             new THREE.MeshStandardMaterial({
-              color: '#5b8fd1',
+              color: appearance.color,
               roughness: 0.65,
               transparent: true,
-              opacity: 0.45,
+              opacity: appearance.opacity,
               depthWrite: false,
               side: THREE.DoubleSide,
             })
@@ -651,6 +676,25 @@ export default function CoordinatePlot3D({
   }, [isScanActive, points, showStlPreview, statusStore]);
 
   useEffect(() => {
+    const material = pointsMaterialRef.current;
+    if (material) {
+      material.size = pointSize;
+      material.color.set(pointColor);
+      renderRef.current?.();
+    }
+  }, [pointColor, pointSize]);
+
+  useEffect(() => {
+    stlPreviewGroupRef.current?.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
+        object.material.color.set(modelColor);
+        object.material.opacity = modelOpacity;
+        renderRef.current?.();
+      }
+    });
+  }, [modelColor, modelOpacity]);
+
+  useEffect(() => {
     const measurementGroup = measurementGroupRef.current;
     if (!measurementGroup) {
       return;
@@ -666,6 +710,18 @@ export default function CoordinatePlot3D({
     }
     if (selectedMeasurePoints.length === 2) {
       const [first, second] = selectedMeasurePoints;
+      const directGeometry = new THREE.BufferGeometry().setFromPoints([first, second]);
+      const directLine = new THREE.Line(
+        directGeometry,
+        new THREE.LineDashedMaterial({
+          color: '#111827',
+          dashSize: 0.012,
+          gapSize: 0.028,
+        })
+      );
+      directLine.computeLineDistances();
+      measurementGroup.add(directLine);
+
       const xCorner = new THREE.Vector3(second.x, first.y, first.z);
       const yCorner = new THREE.Vector3(second.x, first.y, second.z);
       const segments = [
@@ -703,12 +759,18 @@ export default function CoordinatePlot3D({
     horizontal: CubeFaceRegion['horizontal'],
     vertical: CubeFaceRegion['vertical']
   ) {
+    const targetFace = face === 'top'
+      ? 'bottom'
+      : face === 'bottom'
+        ? 'top'
+        : face;
+
     if (horizontal === 0 && vertical === 0) {
-      setStandardViewRef.current(face);
+      setStandardViewRef.current(targetFace);
       return;
     }
 
-    const frame = CUBE_FACE_FRAMES[face];
+    const frame = CUBE_FACE_FRAMES[targetFace];
     const direction = frame.normal.clone()
       .addScaledVector(frame.right, horizontal)
       .addScaledVector(frame.up, vertical);
@@ -716,7 +778,11 @@ export default function CoordinatePlot3D({
   }
 
   function renderCubeFace(face: StandardView) {
-    const faceLabel = `${face[0].toUpperCase()}${face.slice(1)}`;
+    const faceLabel = face === 'top'
+      ? 'Bottom'
+      : face === 'bottom'
+        ? 'Top'
+        : `${face[0].toUpperCase()}${face.slice(1)}`;
 
     return (
       <div className={`ViewCubeFace ViewCubeFace--${face}`} key={face}>
@@ -836,6 +902,16 @@ export default function CoordinatePlot3D({
           >
             {showPoints ? 'Hide points' : 'Show points'}
           </button>
+          <button
+            className="StlPreviewToggle"
+            type="button"
+            disabled={points.length === 0}
+            onClick={() => fitViewRef.current()}
+            aria-label="Fit model and reset camera view"
+            title="Fit model and reset camera view"
+          >
+            Fit view
+          </button>
           {isScaleCalibrated && (
             <button
               className="StlPreviewToggle"
@@ -847,6 +923,49 @@ export default function CoordinatePlot3D({
               Edit scale
             </button>
           )}
+          <details className="CoordinatePlotAppearance">
+            <summary>Appearance</summary>
+              <div>
+                <label>
+                  Point size
+                  <input
+                    type="range"
+                    min="1"
+                    max="12"
+                    step="1"
+                    value={pointSize}
+                    onChange={(event) => setPointSize(Number(event.target.value))}
+                  />
+                </label>
+                <label>
+                  Point color
+                  <input
+                    type="color"
+                    value={pointColor}
+                    onChange={(event) => setPointColor(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Model opacity
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="1"
+                    step="0.05"
+                    value={modelOpacity}
+                    onChange={(event) => setModelOpacity(Number(event.target.value))}
+                  />
+                </label>
+                <label>
+                  Model color
+                  <input
+                    type="color"
+                    value={modelColor}
+                    onChange={(event) => setModelColor(event.target.value)}
+                  />
+                </label>
+              </div>
+          </details>
         </div>
       </div>
       {isMeasuring && selectedMeasurePoints.length < 2 && (
@@ -925,6 +1044,9 @@ export default function CoordinatePlot3D({
           <strong className="CoordinatePlotMeasurementTotal">
             Total: {formatMeasurement(measurementDeltas.total)} {measurementUnit}
           </strong>
+          <span className="CoordinatePlotMeasurementMinimum">
+            Minimum distance: {formatMeasurement(measurementDeltas.minimum)} {measurementUnit}
+          </span>
           <div className="CoordinatePlotMeasurementScale">
             <span>Scale: {formatScale(scaleValue)} mm/unit</span>
           </div>

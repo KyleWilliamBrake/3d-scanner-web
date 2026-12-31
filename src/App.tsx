@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
+import type { User } from 'firebase/auth'
 import './index.css'
 import Banner from './Banner.tsx'
 import Navbar from './Navbar.tsx'
 import Cards from './Cards.tsx'
 import BluetoothScanner from './BluetoothScanner.tsx'
 import { cardItems, type CardItem } from './cardData'
+import AuthGate from './AuthGate.tsx'
 
 const ProjectWorkspace = lazy(() => import('./ProjectWorkspace.tsx'));
 
@@ -58,7 +60,7 @@ function getStoredCards(): CardItem[] {
   }));
 }
 
-function AppContent() {
+function AppContent({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [query, setQuery] = useState('');
   const [path, setPath] = useState(() => window.location.pathname);
   const [cards, setCards] = useState(getStoredCards);
@@ -188,6 +190,8 @@ function AppContent() {
         query={query}
         onQueryChange={setQuery}
         showSearch={page !== 'workspace'}
+        userEmail={user.email ?? 'Signed in'}
+        onSignOut={onSignOut}
       />
       {page !== 'workspace' && (
         <>
@@ -242,7 +246,11 @@ function AppContent() {
 }
 
 function App() {
-  return <AppContent />;
+  return (
+    <AuthGate>
+      {(user, onSignOut) => <AppContent user={user} onSignOut={onSignOut} />}
+    </AuthGate>
+  )
 }
 
 export default App

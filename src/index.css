@@ -56,6 +56,207 @@ body {
   text-decoration: none;
 }
 
+.BannerAccount {
+  position: absolute;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 35%;
+  font-size: 0.8rem;
+}
+
+.BannerAccount span {
+  overflow: hidden;
+  color: #526174;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.BannerAccount button {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background: white;
+  color: #344256;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.BannerAccount button:hover {
+  background: #f3f6fa;
+}
+
+.AuthPage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 24px;
+  background: #f7f9fc;
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.AuthCard {
+  width: min(100%, 400px);
+  padding: 36px;
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 12px 32px rgb(23 43 77 / 8%);
+  box-sizing: border-box;
+}
+
+.AuthEyebrow {
+  margin: 0 0 8px;
+  color: #2563a6;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.AuthCard h1 {
+  margin: 0;
+  color: #1f2937;
+  font-size: 1.65rem;
+}
+
+.AuthDescription {
+  margin: 10px 0 24px;
+  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.AuthGoogleButton,
+.AuthSubmitButton {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #2563a6;
+  border-radius: 6px;
+  background: #2563a6;
+  color: white;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.AuthGoogleButton {
+  border-color: #dce1e8;
+  background: white;
+  color: #344256;
+}
+
+.AuthGoogleButton:hover {
+  background: #f7f9fc;
+}
+
+.AuthSubmitButton:hover {
+  background: #1e528b;
+}
+
+.AuthGoogleButton:disabled,
+.AuthSubmitButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.AuthDivider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0;
+  color: #8491a3;
+  font-size: 0.78rem;
+}
+
+.AuthDivider::before,
+.AuthDivider::after {
+  height: 1px;
+  flex: 1;
+  background: #e5eaf0;
+  content: "";
+}
+
+.AuthForm {
+  display: grid;
+  gap: 8px;
+}
+
+.AuthForm label {
+  margin-top: 6px;
+  color: #344256;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.AuthForm input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.AuthForm input:focus {
+  border-color: #2563a6;
+  outline: 2px solid #dbeafe;
+}
+
+.AuthSubmitButton {
+  margin-top: 12px;
+}
+
+.AuthModeSwitch {
+  margin: 20px 0 0;
+  color: #64748b;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.AuthModeSwitch button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2563a6;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.AuthMessage,
+.AuthSessionError {
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b42318;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.AuthMessage {
+  margin-top: 12px;
+}
+
+.AuthSessionError {
+  position: fixed;
+  z-index: 20;
+  top: 12px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
+}
+
+.AuthLoading {
+  color: #526174;
+}
+
 .Navbar {
   flex-shrink: 0;
   background-color: white;
@@ -818,6 +1019,16 @@ body {
   margin: 0 0 12px;
 }
 
+.ScanQuality {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid #fedf89;
+  border-radius: 7px;
+  background-color: #fffaeb;
+  color: #93370d;
+  font-size: 0.8rem;
+}
+
 .CoordinateInput {
   flex: 1;
   width: 100%;
@@ -1385,6 +1596,82 @@ body {
   gap: 8px;
 }
 
+.CoordinatePlotAppearance {
+  position: relative;
+}
+
+.CoordinatePlotAppearance > summary {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid #dce1e8;
+  border-radius: 6px;
+  background-color: white;
+  color: #344054;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.CoordinatePlotAppearance > summary::-webkit-details-marker {
+  display: none;
+}
+
+.CoordinatePlotAppearance > summary::after {
+  margin-left: 8px;
+  content: "▾";
+}
+
+.CoordinatePlotAppearance[open] > summary {
+  border-color: #2563a6;
+  color: #2563a6;
+}
+
+.CoordinatePlotAppearance > div {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 4;
+  display: none;
+  gap: 10px;
+  width: 210px;
+  padding: 12px;
+  border: 1px solid #dce1e8;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.16);
+}
+
+.CoordinatePlotAppearance[open] > div {
+  display: grid;
+}
+
+.CoordinatePlotAppearance label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 7px;
+  color: #475467;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.CoordinatePlotAppearance input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.CoordinatePlotAppearance input[type="color"] {
+  width: 32px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid #dce1e8;
+  border-radius: 5px;
+  background-color: white;
+  cursor: pointer;
+}
+
 .StlMeasureControls {
   display: flex;
   align-items: center;
@@ -1557,10 +1844,23 @@ body {
   color: white;
 }
 
-.CoordinatePlotMeasurement strong {
+.CoordinatePlotMeasurementTotal {
   margin-top: 3px;
   padding-top: 5px;
   border-top: 1px solid #e5e7eb;
+}
+
+.CoordinatePlotMeasurementMinimum {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.CoordinatePlotMeasurementMinimum::before {
+  width: 22px;
+  border-top: 2px dotted #111827;
+  content: "";
 }
 
 .CoordinatePlotMeasurementScale {
